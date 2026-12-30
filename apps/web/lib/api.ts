@@ -5,7 +5,11 @@ export type Agent = {
   id: string; name: string; slug: string; avatar: string; description: string; role: string;
   system_prompt: string; personality: string; model_provider: string; model_name: string;
   temperature: number; status: "active" | "paused" | "archived";
-  configuration: { max_tokens: number; history_limit: number; timeout_seconds: number };
+  configuration: {
+    max_tokens: number; history_limit: number; timeout_seconds: number;
+    knowledge?: string[]; retrieval_count?: number; cache_seconds?: number;
+    route_provider?: string | null; route_model?: string; route_min_chars?: number;
+  };
 };
 export type Provider = { id: string; label: string; configured: boolean; default_model: string };
 export type Activity = { id: string; event_type: string; description: string; created_at: string };

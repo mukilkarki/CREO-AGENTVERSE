@@ -152,3 +152,21 @@ def test_login_rate_limit():
     body = {"email": "a@example.com", "password": "nope"}
     codes = [client.post("/api/v1/auth/login", json=body).status_code for _ in range(6)]
     assert codes == [401] * 5 + [429]
+
+
+def test_knowledge_and_completion_cache():
+    client = signup()
+    agent = client.post("/api/v1/agents", json={
+        "name": "Reference agent", "temperature": 0,
+        "configuration": {"knowledge": ["The launch date is Monday.", "The office is in Paris."],
+                          "cache_seconds": 60, "retrieval_count": 1}
+    }).json()
+    url = f"/api/v1/agents/{agent['id']}/execute"
+    first = client.post(url, json={"message": "launch date"})
+    assert first.status_code == 200
+    assert "Monday" in seen[-1]["messages"][-1]["content"]
+    assert "Paris" not in seen[-1]["messages"][-1]["content"]
+    second = client.post(url, json={"message": "launch date"})
+    assert second.status_code == 200
+    assert len(seen) == 1
+    assert second.json()["messages"][1]["meta"]["cache_hit"] is True
