@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
@@ -34,6 +34,12 @@ class Limits(Strict):
     max_tokens: int = Field(default=2048, ge=64, le=32000)
     history_limit: int = Field(default=20, ge=0, le=100)
     timeout_seconds: int = Field(default=60, ge=5, le=120)
+    knowledge: list[Annotated[str, Field(max_length=12000)]] = Field(default_factory=list, max_length=50)
+    retrieval_count: int = Field(default=3, ge=0, le=10)
+    cache_seconds: int = Field(default=0, ge=0, le=3600)
+    route_provider: ProviderId | None = None
+    route_model: str = Field(default="", max_length=200)
+    route_min_chars: int = Field(default=2000, ge=1, le=20000)
 
 
 class AgentIn(Strict):

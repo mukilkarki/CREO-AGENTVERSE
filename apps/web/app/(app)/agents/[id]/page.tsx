@@ -35,7 +35,7 @@ export default function AgentForm() {
   );
   const limit = (key: string, label: string, min: number, max: number) => (
     <label className="block"><span className="label">{label}</span>
-      <input className="input" type="number" min={min} max={max} required value={form.configuration[key]}
+      <input className="input" type="number" min={min} max={max} required value={form.configuration[key] ?? (key === "route_min_chars" ? 2000 : key === "retrieval_count" ? 3 : 0)}
         onChange={(e) => set("configuration", { ...form.configuration, [key]: Number(e.target.value) })} /></label>
   );
   const provider = providers.data?.find((p) => p.id === form.model_provider);
@@ -92,6 +92,29 @@ export default function AgentForm() {
         {limit("max_tokens", "Max output tokens", 64, 32000)}
         {limit("history_limit", "Past messages sent to the model", 0, 100)}
         {limit("timeout_seconds", "Timeout (seconds)", 5, 120)}
+      </div>
+      <div className="card grid gap-3 sm:grid-cols-2">
+        <h2 className="font-semibold sm:col-span-2">Knowledge and routing</h2>
+        <label className="block sm:col-span-2"><span className="label">Reference documents (one per line)</span>
+          <textarea className="input" rows={6} value={(form.configuration.knowledge ?? []).join("\n")}
+            onChange={(e) => set("configuration", { ...form.configuration, knowledge: e.target.value.split("\n") })} />
+          <span className="text-xs text-muted">Up to 50 documents, 12,000 characters each.</span>
+        </label>
+        {limit("retrieval_count", "Reference chunks per reply", 0, 10)}
+        {limit("cache_seconds", "Cache lifetime in seconds (0 disables)", 0, 3600)}
+        <p className="text-xs text-muted sm:col-span-2">Caching applies only when temperature is zero and lasts until the API process restarts.</p>
+        <label className="block"><span className="label">Alternate provider for long messages</span>
+          <select className="input" value={form.configuration.route_provider ?? ""}
+            onChange={(e) => set("configuration", { ...form.configuration, route_provider: e.target.value || null })}>
+            <option value="">Use default provider</option>
+            {providers.data?.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+          </select>
+        </label>
+        <label className="block"><span className="label">Alternate model (optional)</span>
+          <input className="input" value={form.configuration.route_model ?? ""}
+            onChange={(e) => set("configuration", { ...form.configuration, route_model: e.target.value })} />
+        </label>
+        {limit("route_min_chars", "Route messages at this length or longer", 1, 20000)}
       </div>
       <State error={error || providers.error} />
       <div className="flex gap-2">

@@ -12,8 +12,8 @@ Build Agents. Connect Everything. Automate Intelligently. (Creovisia)
 - Activity log with search; desktop and phone layouts
 
 ## Not built yet
-ATLAS delegation (LangGraph), MCP Hub, tools and permissions, approvals, memory, knowledge hub,
-workflows. ATLAS currently only chats and plans. shadcn/ui is not used; the few components are plain Tailwind.
+ATLAS delegation (LangGraph), MCP Hub, tools and permissions, approvals, persistent memory,
+workflows. Agent reference retrieval and response caching are available in Agent Studio. ATLAS currently only chats and plans. shadcn/ui is not used; the few components are plain Tailwind.
 
 ## Run locally
 Needs Python 3.12+, Node 20.9+ and PostgreSQL 14+.
@@ -54,4 +54,4 @@ The tests DROP all tables in the test database. They stub the model provider's r
 6. Register your account immediately: with `first_user`, whoever registers first owns the server.
 
 A free Render service sleeps when idle, so the first request can take about a minute.
-See docs/COST_CONTROL.md and docs/ARCHITECTURE.md.
+See docs/COST_CONTROL.md, docs/ARCHITECTURE.md and docs/AGENT_INTELLIGENCE.md.

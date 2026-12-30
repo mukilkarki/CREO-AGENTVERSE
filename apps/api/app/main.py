@@ -1,4 +1,5 @@
 import logging
+import json
 import re
 import uuid
 
@@ -9,7 +10,7 @@ from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from . import providers, schemas
+from . import intelligence, providers, schemas
 from .config import get_settings
 from .database import get_db
 from .errors import ApiError
@@ -203,20 +204,36 @@ def execute(agent_id: uuid.UUID, body: schemas.Execute,
                                       .order_by(Message.created_at.desc()).limit(limits.history_limit)))[::-1]
 
     system = "\n\n".join(p for p in (
-        agent.system_prompt, f"Personality: {agent.personality}" if agent.personality else "") if p)
+        agent.system_prompt, f"Role: {agent.role}" if agent.role else "", f"Personality: {agent.personality}" if agent.personality else "") if p)
     prompt = [{"role": "system", "content": system}] if system else []
     prompt += [{"role": m.role, "content": m.content} for m in history]
-    prompt.append({"role": "user", "content": body.message})
+    sources = intelligence.retrieve(body.message, limits.knowledge, limits.retrieval_count)
+    content = body.message
+    if sources:
+        prompt.insert(0, {"role": "system", "content":
+                          "Use the supplied reference excerpts when relevant. Cite their document and chunk numbers."})
+        content = ("Reference excerpts (document and chunk numbers):\n"
+                   + json.dumps(sources, ensure_ascii=False)
+                   + "\n\nUser question:\n" + body.message)
+    prompt.append({"role": "user", "content": content})
 
-    provider_id = body.provider or agent.model_provider
-    # A retry on another provider must not reuse a model name that belongs to the original one.
-    model = agent.model_name if provider_id == agent.model_provider else ""
+    provider_id, model = intelligence.route(agent.model_provider, agent.model_name,
+                                            body.provider, body.message, limits)
+    # Reuse is opt-in and restricted to zero-temperature requests.
+    cache_enabled = limits.cache_seconds > 0 and agent.temperature == 0
+    key = intelligence.completion_key([str(user.id), str(agent.id), provider_id, model,
+                                       prompt, agent.temperature, limits.max_tokens, limits.cache_seconds])
+    result = intelligence.completion_cache.get(key) if cache_enabled else None
+    cache_hit = result is not None
     asked_at = now()
     db.commit()  # release the database connection while the model is thinking
 
     try:
-        result = providers.complete(provider_id, model, prompt, agent.temperature,
-                                    limits.max_tokens, limits.timeout_seconds)
+        if result is None:
+            result = providers.complete(provider_id, model, prompt, agent.temperature,
+                                        limits.max_tokens, limits.timeout_seconds)
+            if cache_enabled:
+                intelligence.completion_cache.put(key, result, limits.cache_seconds)
     except providers.ProviderError as exc:
         record(db, user.id, "chat.failed", f"{agent.name}: {exc.message}", agent.id,
                provider=provider_id, code=exc.code)
@@ -231,8 +248,9 @@ def execute(agent_id: uuid.UUID, body: schemas.Execute,
     else:
         conversation = db.merge(conversation)
         conversation.updated_at = now()
-    usage = {"provider": provider_id, "model": result.model, "prompt_tokens": result.prompt_tokens,
-             "completion_tokens": result.completion_tokens,
+    usage = {"provider": provider_id, "model": result.model, "prompt_tokens": 0 if cache_hit else result.prompt_tokens,
+             "completion_tokens": 0 if cache_hit else result.completion_tokens,
+             "cache_hit": cache_hit, "retrieved_chunks": len(sources),
              "duration_ms": int((now() - asked_at).total_seconds() * 1000)}
     question = Message(conversation_id=conversation.id, role="user", content=body.message, created_at=asked_at)
     answer = Message(conversation_id=conversation.id, role="assistant", content=result.text, meta=usage)
